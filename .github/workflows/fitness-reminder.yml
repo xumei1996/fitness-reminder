@@ -1,0 +1,60 @@
+name: 健身提醒
+
+on:
+  # 定时触发（UTC时间，北京时间需要-8小时）
+  schedule:
+    # 每日目标提醒 - 北京时间 08:00
+    - cron: '0 0 * * *'
+    # 训练提醒 - 北京时间 18:00
+    - cron: '0 10 * * *'
+    # 晚间复盘提醒 - 北京时间 21:00
+    - cron: '0 13 * * *'
+  # 手动触发（用于测试）
+  workflow_dispatch:
+    inputs:
+      remind_type:
+        description: '提醒类型 (workout/daily/summary)'
+        required: true
+        default: 'workout'
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 确定提醒类型
+        id: type
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            # 根据触发的 cron 表达式判断提醒类型
+            CRON="${{ github.event.schedule }}"
+            case "$CRON" in
+              "0 0 * * *")
+                echo "remind_type=daily" >> $GITHUB_OUTPUT
+                ;;
+              "0 10 * * *")
+                echo "remind_type=workout" >> $GITHUB_OUTPUT
+                ;;
+              "0 13 * * *")
+                echo "remind_type=summary" >> $GITHUB_OUTPUT
+                ;;
+              *)
+                echo "remind_type=workout" >> $GITHUB_OUTPUT
+                ;;
+            esac
+          else
+            echo "remind_type=${{ github.event.inputs.remind_type }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 发送健身提醒
+        env:
+          SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+          REMIND_TYPE: ${{ steps.type.outputs.remind_type }}
+        run: python3 reminder.py
